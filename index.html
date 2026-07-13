@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>봉투는 어디에? — 총무의 휴대폰</title>
+<style>
+  /* ============================================================
+     설정 안내 (진행자용)
+     - PIN 코드: 아래 CONFIG.PIN 값을 바꾸면 됩니다. (기본: 0308)
+     - 휴대폰 화면으로 이 파일을 직접 열어서 쓰는 버전입니다(테두리 없음).
+     ============================================================ */
+  :root{
+    --screen-navy-1:#0b1224;
+    --screen-navy-2:#020409;
+    --toto-bg:#0e0407;
+    --toto-red:#c8102e;
+    --toto-red-dim:#7a0f22;
+    --toto-gold:#d8ab52;
+    --msg-bg:#f4f4f6;
+    --msg-mine:#2c2f36;
+    --msg-them:#c8102e;
+    --ink:#eef0f4;
+    --ink-dim:#9aa1b0;
+    --font-ui: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    --font-mono: "SF Mono", "Roboto Mono", Consolas, monospace;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none;}
+  html,body{
+    height:100%; margin:0; overflow:hidden;
+    font-family:var(--font-ui); background:#000;
+  }
+  .screen{
+    position:fixed; inset:0; width:100%; height:100%; background:#000;
+  }
+  .statusbar{
+    position:absolute; top:0; left:0; right:0; height:env(safe-area-inset-top, 24px);
+    min-height:24px; z-index:40;
+  }
+
+  /* ---------- 화면 전환 ---------- */
+  .view{
+    position:absolute; inset:0; opacity:0; pointer-events:none;
+    transition:opacity .25s ease;
+  }
+  .view.active{opacity:1; pointer-events:auto;}
+
+  /* ---------- 잠금화면 ---------- */
+  #lock{
+    background:
+      radial-gradient(circle at 30% 15%, #24345c 0%, transparent 45%),
+      linear-gradient(160deg, var(--screen-navy-1), var(--screen-navy-2));
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    height:100%; cursor:pointer;
+  }
+  #lock .time{color:var(--ink); font-size:min(18vw,80px); font-weight:200; letter-spacing:1px; margin-top:10px;}
+  #lock .date{color:var(--ink-dim); font-size:16px; margin-top:2px;}
+  .notifs{width:88%; max-width:400px; margin-top:34px; display:flex; flex-direction:column; gap:8px;}
+  .notif{
+    background:rgba(255,255,255,.08); backdrop-filter:blur(6px);
+    border-radius:16px; padding:11px 14px; display:flex; gap:10px; align-items:flex-start;
+  }
+  .notif .dot{width:26px; height:26px; border-radius:7px; background:var(--toto-red); flex:none; margin-top:1px;}
+  .notif .body{color:var(--ink); font-size:12.5px; line-height:1.4;}
+  .notif .body b{display:block; font-size:12.5px; color:#fff; margin-bottom:1px;}
+  .hint{
+    position:absolute; bottom:6vh; left:0; right:0; text-align:center;
+    color:var(--ink-dim); font-size:13px;
+  }
+  .hint .bar{width:110px; height:4px; background:var(--ink-dim); border-radius:3px; margin:10px auto 0;}
+
+  /* ---------- PIN 화면 ---------- */
+  #pin{
+    background:linear-gradient(160deg, var(--screen-navy-1), var(--screen-navy-2));
+    display:flex; flex-direction:column; align-items:center; padding-top:16vh;
+  }
+  #pin .label{color:var(--ink); font-size:16px; margin-bottom:26px;}
+  #pin .dots{display:flex; gap:16px; margin-bottom:34px;}
+  #pin .pdot{width:14px; height:14px; border-radius:50%; border:1.5px solid var(--ink-dim);}
+  #pin .pdot.filled{background:var(--ink); border-color:var(--ink);}
+  #pin.shake .dots{animation:shake .35s;}
+  @keyframes shake{
+    0%,100%{transform:translateX(0)} 20%{transform:translateX(-10px)}
+    40%{transform:translateX(10px)} 60%{transform:translateX(-6px)} 80%{transform:translateX(6px)}
+  }
+  .keypad{display:grid; grid-template-columns:repeat(3,74px); gap:16px;}
+  .key{
+    width:74px; height:74px; border-radius:50%; background:rgba(255,255,255,.08);
+    color:var(--ink); font-size:26px; display:flex; align-items:center; justify-content:center;
+    cursor:pointer;
+  }
+  .key:active{background:rgba(255,255,255,.22);}
+  .key.ghost{background:transparent; cursor:default;}
+  .err{color:var(--toto-red); font-size:12.5px; height:16px; margin-top:6px;}
+
+  /* ---------- 홈화면 ---------- */
+  #home{
+    background:
+      radial-gradient(circle at 70% 8%, #2a3a63 0%, transparent 40%),
+      linear-gradient(170deg, var(--screen-navy-1), var(--screen-navy-2));
+    padding-top:16vh;
+  }
+  .grid{
+    display:flex; gap:34px; justify-content:center; padding:14px 22px;
+  }
+  .app{display:flex; flex-direction:column; align-items:center; gap:8px; cursor:pointer;}
+  .app .icon{
+    width:64px; height:64px; border-radius:16px; display:flex; align-items:center; justify-content:center;
+    font-size:28px; box-shadow:0 3px 8px rgba(0,0,0,.4);
+  }
+  .app .name{color:var(--ink); font-size:12px;}
+  .ic-toto{background:linear-gradient(160deg,#3a0d16,var(--toto-red));}
+  .ic-msg{background:linear-gradient(160deg,#3fd15b,#1fa93f);}
+
+  /* ---------- 앱 공통 상단바 ---------- */
+  .appbar{
+    position:absolute; top:0; left:0; right:0; height:80px;
+    padding-top:env(safe-area-inset-top, 20px); display:flex; align-items:center; z-index:30;
+  }
+  .back{
+    position:absolute; left:16px; top:calc(env(safe-area-inset-top, 20px) + 10px); color:var(--ink); font-size:16px;
+    display:flex; align-items:center; gap:4px; cursor:pointer; z-index:31;
+  }
+  #app-msg .back{ color:#111; }
+
+  /* ---------- 토토 앱 ---------- */
+  #app-toto{background:var(--toto-bg); overflow-y:auto;}
+  #app-toto .appbar{background:linear-gradient(180deg,#1a0308,rgba(26,3,8,0)); }
+  .toto-title{color:var(--toto-gold); font-size:17px; font-weight:700; margin:0 auto;}
+  .toto-body{padding:96px 18px 40px;}
+  .balance-card{
+    background:linear-gradient(155deg,#2a0810,#150307); border:1px solid var(--toto-red-dim);
+    border-radius:18px; padding:18px 20px; margin-bottom:16px;
+  }
+  .balance-card .lbl{color:#c9a2ab; font-size:12px;}
+  .balance-card .amt{
+    font-family:var(--font-mono); color:#ff5468; font-size:30px; font-weight:700; margin-top:4px;
+  }
+  .balance-card .sub{color:#8a6c72; font-size:11.5px; margin-top:6px;}
+  .sec-title{color:var(--toto-gold); font-size:13px; font-weight:700; margin:20px 0 10px; letter-spacing:.3px;}
+  .bet{
+    background:#170608; border:1px solid #3a1319; border-radius:14px; padding:12px 14px; margin-bottom:9px;
+  }
+  .bet .row1{display:flex; justify-content:space-between; color:var(--ink); font-size:13.5px; font-weight:600;}
+  .bet .row2{display:flex; justify-content:space-between; margin-top:5px; font-size:11.5px; color:#9c8388;}
+  .bet .result{font-weight:700;}
+  .bet .result.lose{color:#ff5468;}
+  .bet .result.win{color:#4fd17a;}
+  .warn-banner{
+    margin-top:22px; background:rgba(200,16,46,.13); border:1px solid var(--toto-red);
+    border-radius:14px; padding:13px 15px; color:#ffb0bc; font-size:12px; line-height:1.5;
+  }
+
+  /* ---------- 메신저 앱 ---------- */
+  #app-msg{background:var(--msg-bg); overflow-y:auto;}
+  #app-msg .appbar{background:linear-gradient(180deg,#e7e7ea,rgba(231,231,234,0));}
+  .msg-title{color:#111; font-size:17px; font-weight:700; margin:0 auto;}
+  #msg-list-view, .msg-chat-view{position:absolute; inset:0; top:80px;}
+  .thread{
+    display:flex; gap:12px; align-items:center; padding:12px 18px;
+    border-bottom:1px solid #e1e1e5; cursor:pointer;
+  }
+  .thread .av{
+    width:46px; height:46px; border-radius:50%; background:var(--toto-red); color:#fff;
+    display:flex; align-items:center; justify-content:center; font-weight:700; font-size:14px; flex:none;
+  }
+  .thread .info{flex:1; min-width:0;}
+  .thread .name{font-size:14.5px; font-weight:700; color:#111;}
+  .thread .prev{font-size:12.5px; color:#8a8a8e; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px;}
+  .thread .time{font-size:11px; color:#b6b6ba;}
+
+  .chat-scroll{padding:14px 14px 20px; display:flex; flex-direction:column; gap:10px;}
+  .bubble-wrap{display:flex; flex-direction:column;}
+  .bubble-wrap.them{align-items:flex-start;}
+  .bubble-wrap.me{align-items:flex-end;}
+  .bubble{
+    max-width:76%; padding:10px 14px; border-radius:18px; font-size:13.5px; line-height:1.45;
+  }
+  .them .bubble{background:var(--msg-them); color:#fff; border-bottom-left-radius:5px;}
+  .me .bubble{background:var(--msg-mine); color:#fff; border-bottom-right-radius:5px;}
+  .stamp{font-size:10.5px; color:#9a9a9e; margin:3px 6px 0;}
+  .day-sep{align-self:center; color:#9a9a9e; font-size:11px; margin:6px 0;}
+</style>
+</head>
+<body>
+
+<div class="screen">
+
+  <!-- ============ 잠금화면 ============ -->
+  <div id="lock" class="view active" onclick="goPin()">
+    <div class="time" id="lock-time">--:--</div>
+    <div class="date" id="lock-date">-</div>
+    <div class="notifs">
+      <div class="notif"><div class="dot"></div><div class="body"><b>제3금융</b>고객님, 상환 기한이 임박했습니다. 확인 바랍니다.</div></div>
+      <div class="notif"><div class="dot"></div><div class="body"><b>제3금융</b>부재중 안내 - 담당자와 통화 부탁드립니다.</div></div>
+    </div>
+    <div class="hint">위로 밀어 잠금 해제<div class="bar"></div></div>
+  </div>
+
+  <!-- ============ PIN 화면 ============ -->
+  <div id="pin" class="view">
+    <div class="label">암호 입력</div>
+    <div class="dots" id="pin-dots">
+      <div class="pdot"></div><div class="pdot"></div><div class="pdot"></div><div class="pdot"></div>
+    </div>
+    <div class="err" id="pin-err"></div>
+    <div class="keypad" id="keypad"></div>
+  </div>
+
+  <!-- ============ 홈화면 ============ -->
+  <div id="home" class="view">
+    <div class="grid">
+      <div class="app" onclick="openApp('toto')"><div class="icon ic-toto">⚽</div><div class="name">위닝토토</div></div>
+      <div class="app" onclick="openApp('msg')"><div class="icon ic-msg">💬</div><div class="name">메신저</div></div>
+    </div>
+  </div>
+
+  <!-- ============ 토토 앱 ============ -->
+  <div id="app-toto" class="view">
+    <div class="appbar">
+      <div class="back" onclick="goHome()">‹ 홈</div>
+      <div class="toto-title">위닝토토 · 내 계좌</div>
+    </div>
+    <div class="toto-body">
+      <div class="balance-card">
+        <div class="lbl">보유 캐시</div>
+        <div class="amt">-1,240,000원</div>
+        <div class="sub">이번 달 누적 손실 · 4,850,000원</div>
+      </div>
+
+      <div class="sec-title">최근 베팅 내역</div>
+      <div class="bet"><div class="row1"><span>K리그 · 서울 vs 부산</span><span class="result lose">적중 실패</span></div><div class="row2"><span>배팅 50,000원</span><span>07.12 21:40</span></div></div>
+      <div class="bet"><div class="row1"><span>해외축구 · 유나이티드 vs 시티</span><span class="result lose">적중 실패</span></div><div class="row2"><span>배팅 300,000원</span><span>07.11 04:10</span></div></div>
+      <div class="bet"><div class="row1"><span>프로야구 · 자이언츠 vs 이글스</span><span class="result win">적중</span></div><div class="row2"><span>배당 지급 180,000원</span><span>07.10 19:05</span></div></div>
+      <div class="bet"><div class="row1"><span>K리그 · 인천 vs 대구</span><span class="result lose">적중 실패</span></div><div class="row2"><span>배팅 500,000원</span><span>07.09 20:55</span></div></div>
+      <div class="bet"><div class="row1"><span>해외축구 · 마드리드 더비</span><span class="result lose">적중 실패</span></div><div class="row2"><span>배팅 700,000원</span><span>07.06 05:30</span></div></div>
+
+      <div class="warn-banner">
+        누적 손실이 큰 회원입니다. 무리한 배팅은 손실을 키울 수 있습니다.<br>
+        출금 신청 전 본인 명의 확인이 필요합니다.
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 메신저 앱 ============ -->
+  <div id="app-msg" class="view">
+    <div class="appbar">
+      <div class="back" id="msg-back" onclick="msgBack()">‹ 홈</div>
+      <div class="msg-title" id="msg-title">메신저</div>
+    </div>
+
+    <div id="msg-list-view">
+      <div class="thread" onclick="openChat('bomin')">
+        <div class="av" style="background:#ff5b8a;">보민</div>
+        <div class="info">
+          <div class="name">보민 ❤️</div>
+          <div class="prev">자기야. 할말 있는데 지금 여자 숙소쪽으로 갈게</div>
+        </div>
+        <div class="time">13:50</div>
+      </div>
+      <div class="thread" onclick="openChat('finance')">
+        <div class="av">3금</div>
+        <div class="info">
+          <div class="name">제3금융</div>
+          <div class="prev">오늘까지 미납금 처리 바랍니다.</div>
+        </div>
+        <div class="time">08:12</div>
+      </div>
+      <div class="thread" onclick="openChat('mom')">
+        <div class="av" style="background:#4fa9ff;">엄마</div>
+        <div class="info"><div class="name">엄마</div><div class="prev">밥은 챙겨 먹고 다니니</div></div>
+        <div class="time">어제</div>
+      </div>
+    </div>
+
+    <div id="msg-chat-view-bomin" class="msg-chat-view" style="display:none;">
+      <div class="chat-scroll">
+        <div class="day-sep">7월 5일</div>
+        <div class="bubble-wrap them"><div class="bubble">자기야 오늘 저녁 뭐 먹을래?</div><div class="stamp">19:02</div></div>
+        <div class="bubble-wrap me"><div class="bubble">자기 먹고싶은거 ㅎㅎ</div><div class="stamp">19:05</div></div>
+        <div class="bubble-wrap them"><div class="bubble">치킨 콜?? 내가 시킬게</div><div class="stamp">19:06</div></div>
+
+        <div class="day-sep">7월 8일</div>
+        <div class="bubble-wrap them"><div class="bubble">자기야 요즘 계속 늦게까지 뭐해? 잠도 잘 못 자는 것 같던데</div><div class="stamp">23:41</div></div>
+        <div class="bubble-wrap me"><div class="bubble">그냥 이것저것... 신경쓰지마</div><div class="stamp">23:50</div></div>
+        <div class="bubble-wrap them"><div class="bubble">혹시 또 그거 하는거 아니지? 저번에도 나 진짜 걱정했잖아</div><div class="stamp">23:52</div></div>
+        <div class="bubble-wrap me"><div class="bubble">아니야 진짜, 걱정 안해도 돼</div><div class="stamp">23:58</div></div>
+
+        <div class="day-sep">오늘</div>
+        <div class="bubble-wrap them"><div class="bubble">오늘 컨디션 어때? 무리하지 말고</div><div class="stamp">09:14</div></div>
+        <div class="bubble-wrap me"><div class="bubble">자기야. 할말 있는데 지금 여자 숙소쪽으로 갈게</div><div class="stamp">13:50</div></div>
+      </div>
+    </div>
+
+    <div id="msg-chat-view-finance" class="msg-chat-view" style="display:none;">
+      <div class="chat-scroll">
+        <div class="day-sep">7월 10일</div>
+        <div class="bubble-wrap them"><div class="bubble">고객님, 대출 원리금 상환일이 3일 지났습니다. 빠른 연락 바랍니다.</div><div class="stamp">08:03</div></div>
+
+        <div class="day-sep">7월 12일</div>
+        <div class="bubble-wrap them"><div class="bubble">계속 연락이 안 되시네요. 이대로면 다음 단계로 진행될 수 있습니다.</div><div class="stamp">10:21</div></div>
+        <div class="bubble-wrap me"><div class="bubble">이번 주 안으로 꼭 정리하겠습니다. 조금만 기다려주세요.</div><div class="stamp">14:47</div></div>
+        <div class="bubble-wrap them"><div class="bubble">이번 주가 마지막입니다. 미납금 4,870,000원, 금요일까지 입금 확인 안 되면 그쪽으로 찾아갑니다.</div><div class="stamp">14:52</div></div>
+
+        <div class="day-sep">오늘</div>
+        <div class="bubble-wrap them"><div class="bubble">오늘까지입니다. 더는 못 기다립니다.</div><div class="stamp">08:12</div></div>
+      </div>
+    </div>
+
+    <div id="msg-chat-view-mom" class="msg-chat-view" style="display:none;">
+      <div class="chat-scroll">
+        <div class="day-sep">어제</div>
+        <div class="bubble-wrap them"><div class="bubble">아들 밥은 챙겨 먹고 다니니</div><div class="stamp">20:14</div></div>
+        <div class="bubble-wrap me"><div class="bubble">응 잘 챙겨먹고 있어</div><div class="stamp">20:30</div></div>
+        <div class="bubble-wrap them"><div class="bubble">요즘 통 연락이 없네. 무슨 일 있는건 아니지?</div><div class="stamp">20:31</div></div>
+        <div class="bubble-wrap me"><div class="bubble">아니야 그냥 좀 바빠서. 걱정 안해도 돼</div><div class="stamp">20:40</div></div>
+        <div class="bubble-wrap them"><div class="bubble">그래 무리하지 말고, 시간 되면 전화 한번 해</div><div class="stamp">20:41</div></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const CONFIG = { PIN: "0308" }; // ← 진행자: 여기서 비밀번호 변경
+
+  function clockText(){
+    const d = new Date();
+    let h = d.getHours(), m = d.getMinutes();
+    return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');
+  }
+  function tickClock(){
+    const t = clockText();
+    const lt = document.getElementById('lock-time'); if(lt) lt.textContent = t;
+    const ld = document.getElementById('lock-date');
+    if(ld){
+      const d=new Date();
+      const days=['일','월','화','수','목','금','토'];
+      ld.textContent = `${d.getMonth()+1}월 ${d.getDate()}일 ${days[d.getDay()]}요일`;
+    }
+  }
+  tickClock(); setInterval(tickClock, 1000);
+
+  function show(id){
+    document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+  }
+
+  // ---- 뒤로가기(브라우저/제스처 back) 트랩 ----
+  // 잠금화면: 뒤로가기 무시(앱이 꺼지지 않도록)
+  // 그 외 화면: 뒤로가기 누르면 메인(홈) 화면으로 이동
+  let currentView = 'lock';
+  history.pushState({view:'lock'}, '');
+
+  function setView(id, viewName){
+    show(id);
+    currentView = viewName;
+    history.pushState({view:viewName}, '');
+  }
+
+  window.addEventListener('popstate', function(){
+    if(currentView === 'lock'){
+      history.pushState({view:'lock'}, '');
+    } else {
+      goHome();
+    }
+  });
+
+  function goHome(){ setView('home','home'); }
+  function goPin(){ setView('pin','pin'); }
+
+  function openApp(which){
+    if(which==='toto') setView('app-toto','app-toto');
+    if(which==='msg'){
+      setView('app-msg','app-msg');
+      // 메신저는 항상 대화 목록에서 시작
+      document.querySelectorAll('.msg-chat-view').forEach(v=> v.style.display = 'none');
+      document.getElementById('msg-list-view').style.display = 'block';
+      document.getElementById('msg-title').textContent = '메신저';
+      document.getElementById('msg-back').textContent = '‹ 홈';
+      document.getElementById('msg-back').onclick = goHome;
+    }
+  }
+
+  // ---- PIN keypad ----
+  let entered = "";
+  const keypad = document.getElementById('keypad');
+  const layout = ['1','2','3','4','5','6','7','8','9','','0','⌫'];
+  layout.forEach(k=>{
+    const d = document.createElement('div');
+    d.className = 'key' + (k==='' ? ' ghost' : '');
+    d.textContent = k;
+    if(k!=='') d.onclick = ()=> pressKey(k);
+    keypad.appendChild(d);
+  });
+
+  function renderDots(){
+    document.querySelectorAll('#pin-dots .pdot').forEach((el,i)=>{
+      el.classList.toggle('filled', i < entered.length);
+    });
+  }
+  function pressKey(k){
+    if(k==='⌫'){ entered = entered.slice(0,-1); renderDots(); return; }
+    if(entered.length>=4) return;
+    entered += k;
+    renderDots();
+    if(entered.length===4){
+      setTimeout(()=>{
+        if(entered === CONFIG.PIN){
+          document.getElementById('pin-err').textContent = '';
+          entered = ""; renderDots();
+          goHome();
+        } else {
+          document.getElementById('pin-err').textContent = '암호가 틀렸습니다';
+          const pinView = document.getElementById('pin');
+          pinView.classList.add('shake');
+          setTimeout(()=>{ pinView.classList.remove('shake'); entered=""; renderDots(); }, 350);
+        }
+      }, 150);
+    }
+  }
+
+  // ---- 메신저 내부 네비게이션 ----
+  const CHAT_NAMES = { bomin: '보민 ❤️', finance: '제3금융', mom: '엄마' };
+  function openChat(id){
+    document.getElementById('msg-list-view').style.display = 'none';
+    document.getElementById('msg-chat-view-' + id).style.display = 'block';
+    document.getElementById('msg-title').textContent = CHAT_NAMES[id];
+    document.getElementById('msg-back').textContent = '‹ 목록';
+    document.getElementById('msg-back').onclick = msgBackToList;
+  }
+  function msgBackToList(){
+    document.querySelectorAll('.msg-chat-view').forEach(v=> v.style.display = 'none');
+    document.getElementById('msg-list-view').style.display = 'block';
+    document.getElementById('msg-title').textContent = '메신저';
+    document.getElementById('msg-back').textContent = '‹ 홈';
+    document.getElementById('msg-back').onclick = goHome;
+  }
+  function msgBack(){
+    // 목록 화면에서 뒤로가기 버튼을 누른 경우
+    goHome();
+  }
+</script>
+</body>
+</html>
